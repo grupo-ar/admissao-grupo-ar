@@ -214,6 +214,10 @@
     display:none;
   }
 
+  .btn-secondary{display:block; width:100%; padding:13px; margin:0 0 8px; background:#fff; color:var(--ink,#222); border:1px solid #999; border-radius:4px; font-size:15px; cursor:pointer;}
+  .btn-secondary:disabled{opacity:.6; cursor:default;}
+  .rascunho-msg{font-size:13px; margin:0 0 12px; text-align:center; color:#2e6b3a;}
+  .rascunho-msg.erro{color:var(--danger);}
   input.cpf-erro{border-color:var(--danger) !important; background:#fdf3f3;}
   .cpf-msg{color:var(--danger); font-size:12px; margin-top:4px;}
 
@@ -445,6 +449,8 @@
         </div>
       </section>
 
+      <button class="btn-secondary" id="btn-rascunho" type="button" onclick="salvarRascunho()">Salvar e continuar depois</button>
+      <div id="msg-rascunho" class="rascunho-msg" style="display:none;"></div>
       <button class="btn-primary" id="btn-enviar" type="submit">Enviar Ficha</button>
       <div class="req-note">Ao enviar, seus dados ficam salvos com segurança para o RH revisar.</div>
     </form>
@@ -557,6 +563,50 @@
     return ok;
   }
 
+  /* ---------- Rascunho: salvar e continuar depois ---------- */
+  function mostrarMsgRascunho(txt, erro){
+    const m = document.getElementById('msg-rascunho');
+    m.textContent = txt; m.className = 'rascunho-msg' + (erro ? ' erro' : ''); m.style.display = '';
+  }
+  async function salvarRascunho(){
+    const btn = document.getElementById('btn-rascunho');
+    btn.disabled = true; btn.textContent = 'Salvando...';
+    try{
+      const dados = collectDados(document.getElementById('form'));
+      delete dados.declaracao_data; delete dados.declaracao_confirmada;
+      const { data, error } = await supabaseClient.rpc('save_rascunho', { p_token: token, p_dados: dados });
+      if(error || data !== 'ok'){
+        mostrarMsgRascunho(data === 'ja_enviado' ? 'Esta ficha já foi enviada.' : 'Não foi possível salvar agora. Tente novamente.', true);
+      } else {
+        const h = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+        mostrarMsgRascunho('Rascunho salvo às ' + h + '. Quando quiser continuar, abra novamente o mesmo link que recebeu do RH.', false);
+      }
+    }catch(e){ mostrarMsgRascunho('Não foi possível salvar agora. Tente novamente.', true); }
+    btn.disabled = false; btn.textContent = 'Salvar e continuar depois';
+  }
+  function restaurarRascunho(d){
+    const form = document.getElementById('form');
+    Object.keys(d).forEach(k=>{
+      if(k === 'dependentes' || k === 'declaracao_data' || k === 'declaracao_confirmada') return;
+      const els = form.querySelectorAll('[name="'+k+'"]');
+      els.forEach(el=>{
+        if(el.type === 'radio' || el.type === 'checkbox') el.checked = (el.value === d[k]);
+        else el.value = d[k];
+      });
+    });
+    toggleVem();
+    if(Array.isArray(d.dependentes) && d.dependentes.length){
+      document.getElementById('dependentes').innerHTML = '';
+      d.dependentes.forEach(dep=>{
+        const row = depRowTemplate();
+        row.querySelector('.dep-nome').value = dep.nome || '';
+        row.querySelector('.dep-nascimento').value = dep.data_nascimento || '';
+        row.querySelector('.dep-cpf').value = dep.cpf || '';
+        document.getElementById('dependentes').appendChild(row);
+      });
+    }
+  }
+
   function showScreen(id){
     ['status-loading','status-invalido','status-concluido','status-sucesso','form-wrapper'].forEach(s=>{
       document.getElementById(s).style.display = (s===id) ? '' : 'none';
@@ -603,6 +653,10 @@
           box.style.display = '';
         }
         showScreen('form-wrapper');
+        try{
+          const r = await supabaseClient.rpc('get_rascunho', { p_token: token });
+          if(r.data){ restaurarRascunho(r.data); mostrarMsgRascunho('Recuperamos o que você já tinha preenchido. Confira e continue de onde parou.', false); }
+        }catch(e){}
       } else {
         showScreen('status-invalido');
       }
