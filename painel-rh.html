@@ -118,6 +118,7 @@
         <thead>
           <tr>
             <th>Nome</th>
+            <th>Loja</th>
             <th>E-mail</th>
             <th>Status</th>
             <th>Convite criado</th>
@@ -138,6 +139,13 @@
       <h3>Novo convite</h3>
       <p style="color:var(--muted); font-size:13px;">Informe o nome do colaborador. Um link único será gerado — envie esse link para ele preencher a ficha.</p>
       <input id="novo-nome" placeholder="Nome completo" style="width:100%; padding:9px; margin-bottom:10px; border:1px solid var(--line); border-radius:3px;" type="text">
+      <select id="novo-loja" style="width:100%; padding:9px; margin-bottom:10px; border:1px solid var(--line); border-radius:3px; background:#fff;">
+        <option value="">Selecione a loja…</option>
+        <option>Arvo</option>
+        <option>Lara</option>
+        <option>Terra</option>
+        <option>Voar</option>
+      </select>
       <input id="novo-email" placeholder="E-mail (opcional)" style="width:100%; padding:9px; margin-bottom:10px; border:1px solid var(--line); border-radius:3px;" type="email">
       <button class="btn-primary" id="btn-criar-convite">Gerar link</button>
       <div id="novo-resultado" style="display:none; margin-top:16px;">
@@ -245,6 +253,7 @@
       const link = formLinkBase() + '?token=' + c.token;
       tr.innerHTML = `
         <td>${escapeHtml(c.nome)}</td>
+        <td>${escapeHtml(c.loja || '—')}</td>
         <td>${escapeHtml(c.email || '—')}</td>
         <td><span class="badge badge-${c.status}">${c.status === 'concluido' ? 'Concluído' : 'Pendente'}</span></td>
         <td>${fmtData(c.created_at)}</td>
@@ -272,6 +281,7 @@
   document.getElementById('btn-novo').addEventListener('click', () => {
     document.getElementById('novo-nome').value = '';
     document.getElementById('novo-email').value = '';
+    document.getElementById('novo-loja').value = '';
     document.getElementById('novo-resultado').style.display = 'none';
     abrirModal('modal-novo');
   });
@@ -279,11 +289,13 @@
   document.getElementById('btn-criar-convite').addEventListener('click', async () => {
     const nome = document.getElementById('novo-nome').value.trim();
     const email = document.getElementById('novo-email').value.trim();
+    const loja = document.getElementById('novo-loja').value;
     if(!nome){ alert('Informe o nome do colaborador.'); return; }
+    if(!loja){ alert('Selecione a loja.'); return; }
 
     const token = gerarToken();
     const { error } = await supabaseClient.from('candidatos').insert({
-      token, nome, email: email || null, status: 'pendente'
+      token, nome, loja, email: email || null, status: 'pendente'
     });
     if(error){
       alert('Erro ao criar convite: ' + error.message);
@@ -485,7 +497,7 @@
   <div class="doc-title">
     <div>
       <h1>${escapeHtml(c.nome)}</h1>
-      <div class="sub">Ficha de Admissão — colaborador(a)</div>
+      <div class="sub">Ficha de Admissão — colaborador(a)${c.loja ? ' · ' + escapeHtml(c.loja) : ''}</div>
     </div>
     <div class="status-tag">Concluído</div>
   </div>
@@ -539,10 +551,10 @@
     const keySet = new Set();
     concluidos.forEach(c => Object.keys(c.dados).forEach(k => { if(k !== 'dependentes') keySet.add(k); }));
     const keys = Array.from(keySet);
-    const header = ['nome_convite','email_convite','status','submitted_at', ...keys, 'dependentes'];
+    const header = ['nome_convite','loja','email_convite','status','submitted_at', ...keys, 'dependentes'];
 
     const rows = concluidos.map(c => {
-      const line = [c.nome, c.email || '', c.status, c.submitted_at || ''];
+      const line = [c.nome, c.loja || '', c.email || '', c.status, c.submitted_at || ''];
       keys.forEach(k => line.push(c.dados[k] !== undefined ? c.dados[k] : ''));
       const deps = Array.isArray(c.dados.dependentes) ? c.dados.dependentes.map(d => `${d.nome} (${d.data_nascimento}, ${d.cpf})`).join(' | ') : '';
       line.push(deps);
